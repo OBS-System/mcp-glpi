@@ -16,7 +16,7 @@
  */
 
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
+import { ErrorCode, ListResourceTemplatesRequestSchema, ListResourcesRequestSchema, McpError } from '@modelcontextprotocol/sdk/types.js';
 import type { GlpiClient } from './glpi-client.js';
 import { compactItem, listEnvelope, stripLinks } from './output.js';
 import type { RegistryOptions, Toolset } from './tools/registry.js';
@@ -47,6 +47,8 @@ interface ResourceDef {
   description: string;
   /** Registered only when this toolset is enabled. */
   toolset?: Toolset;
+  /** Tools giving the same data: with GLPI_ALLOWED_TOOLS, registered only when all are allowed. */
+  tools: readonly string[];
   read: (client: GlpiClient) => Promise<unknown>;
 }
 
@@ -63,6 +65,7 @@ async function compactList(client: GlpiClient, itemtype: string, limit: number, 
 export const RESOURCES: readonly ResourceDef[] = [
   {
     uri: 'glpi://tickets/open',
+    tools: ['glpi_search_tickets'],
     name: 'open-tickets',
     title: 'Open tickets',
     description: 'Tickets not solved/closed (status notold), 100 most recently updated, readable keys',
@@ -81,6 +84,7 @@ export const RESOURCES: readonly ResourceDef[] = [
   },
   {
     uri: 'glpi://tickets/recent',
+    tools: ['glpi_search_tickets'],
     name: 'recent-tickets',
     title: 'Recent tickets',
     description: 'The 20 most recently opened tickets (any status), readable keys',
@@ -97,6 +101,7 @@ export const RESOURCES: readonly ResourceDef[] = [
   },
   {
     uri: 'glpi://problems/open',
+    tools: ['glpi_list_problems'],
     name: 'open-problems',
     title: 'Open problems',
     description: 'Problems not solved/closed (status 1,2,3,4,7,8), 50 most recently updated',
@@ -105,6 +110,7 @@ export const RESOURCES: readonly ResourceDef[] = [
   },
   {
     uri: 'glpi://changes/pending',
+    tools: ['glpi_list_changes'],
     name: 'pending-changes',
     title: 'Pending changes',
     description:
@@ -114,6 +120,7 @@ export const RESOURCES: readonly ResourceDef[] = [
   },
   {
     uri: 'glpi://computers',
+    tools: ['glpi_list_items'],
     name: 'computers',
     title: 'Computers',
     description: 'First 100 computers (not in the trash), compact fields',
@@ -121,6 +128,7 @@ export const RESOURCES: readonly ResourceDef[] = [
   },
   {
     uri: 'glpi://groups',
+    tools: ['glpi_list_items'],
     name: 'groups',
     title: 'Groups',
     description: 'First 100 groups, compact fields',
@@ -128,6 +136,7 @@ export const RESOURCES: readonly ResourceDef[] = [
   },
   {
     uri: 'glpi://categories',
+    tools: ['glpi_list_items'],
     name: 'categories',
     title: 'ITIL categories',
     description: 'First 100 ITIL categories, compact fields',
@@ -135,6 +144,7 @@ export const RESOURCES: readonly ResourceDef[] = [
   },
   {
     uri: 'glpi://stats/tickets',
+    tools: ['glpi_tickets_stats_by'],
     name: 'ticket-stats',
     title: 'Ticket statistics',
     description: 'Ticket counts by status (total, new, processing, pending, solved, closed)',
@@ -142,6 +152,7 @@ export const RESOURCES: readonly ResourceDef[] = [
   },
   {
     uri: 'glpi://stats/assets',
+    tools: ['glpi_get_asset_stats'],
     name: 'asset-stats',
     title: 'Asset statistics',
     description: 'Number of computers, monitors, printers, network equipments, phones and software',
@@ -183,6 +194,8 @@ interface TemplateDef {
   description: string;
   /** Registered only when this toolset is enabled. */
   toolset: Toolset;
+  /** Tools giving the same data: with GLPI_ALLOWED_TOOLS, registered only when all are allowed. */
+  tools: readonly string[];
   read: (client: GlpiClient, id: number) => Promise<unknown>;
 }
 
@@ -191,6 +204,7 @@ export const RESOURCE_TEMPLATES: readonly TemplateDef[] = [
     name: 'ticket',
     title: 'Ticket',
     uriTemplate: 'glpi://ticket/{id}',
+    tools: ['glpi_get_ticket', 'glpi_get_ticket_timeline'],
     description: `One ticket: compact fields with status_label, plain-text content, and its last ${TICKET_RESOURCE_TIMELINE} timeline entries (followups, tasks, solutions, validations; text truncated)`,
     toolset: 'tickets',
     read: readTicketResource,
@@ -199,6 +213,7 @@ export const RESOURCE_TEMPLATES: readonly TemplateDef[] = [
     name: 'kb-article',
     title: 'Knowledge base article',
     uriTemplate: 'glpi://kb/{id}',
+    tools: ['glpi_get_item'],
     description: 'One knowledge base article (KnowbaseItem), answer converted from HTML to plain text',
     toolset: 'kb',
     read: async (client, id) => compactItem('KnowbaseItem', await client.getKnowbaseItem(id), { max_content_chars: KB_RESOURCE_CHARS }),
@@ -207,6 +222,7 @@ export const RESOURCE_TEMPLATES: readonly TemplateDef[] = [
     name: 'user',
     title: 'User',
     uriTemplate: 'glpi://user/{id}',
+    tools: ['glpi_get_user'],
     description: 'One user: login, names, phones, entity, profile, location, last login',
     toolset: 'users',
     read: async (client, id) => compactItem('User', await client.getUser(id)),
@@ -223,15 +239,24 @@ function parseId(value: string | string[] | undefined, uri: string): number {
 
 const json = (uri: URL, value: unknown) => ({ contents: [{ uri: uri.href, mimeType: MIME, text: JSON.stringify(stripLinks(value)) }] });
 
+/** GLPI_ALLOWED_TOOLS also closes the resources: they would return what the tools may not. */
+const toolsAllowed = (def: { tools: readonly string[] }, options: RegistryOptions) =>
+  !options.allowedTools || def.tools.every((t) => options.allowedTools!.has(t));
+
 export function registerResources(server: McpServer, client: GlpiClient, options: RegistryOptions = {}): void {
+  let registered = 0;
   for (const r of RESOURCES) {
+    if (!toolsAllowed(r, options)) continue;
     if (r.toolset && options.toolsets && !options.toolsets.has(r.toolset)) continue;
+    registered++;
     server.registerResource(r.name, r.uri, { title: r.title, description: r.description, mimeType: MIME }, async (uri) =>
       json(uri, await r.read(client))
     );
   }
   for (const t of RESOURCE_TEMPLATES) {
+    if (!toolsAllowed(t, options)) continue;
     if (options.toolsets && !options.toolsets.has(t.toolset)) continue;
+    registered++;
     server.registerResource(
       t.name,
       new ResourceTemplate(t.uriTemplate, { list: undefined }),
@@ -241,4 +266,9 @@ export function registerResources(server: McpServer, client: GlpiClient, options
   }
   // McpServer advertises listChanged: true; the set is fixed for the server's lifetime.
   server.server.registerCapabilities({ resources: { listChanged: false } });
+  // McpServer installs the list handlers on the first registerResource.
+  if (registered === 0) {
+    server.server.setRequestHandler(ListResourcesRequestSchema, async () => ({ resources: [] }));
+    server.server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({ resourceTemplates: [] }));
+  }
 }

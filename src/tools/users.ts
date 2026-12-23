@@ -123,6 +123,18 @@ function pickName(obj: unknown): { id?: unknown; name?: unknown } | unknown {
   return defined({ id: o.id, name: o.name ?? o.completename, interface: o.interface });
 }
 
+/**
+ * Session keys returned by `verbose`. GLPI answers with the whole PHP
+ * session, which can hold the session id (our Session-Token) and CSRF
+ * tokens: only what is known to be harmless goes to the model.
+ */
+const SESSION_KEYS = [
+  'glpiID', 'glpiname', 'glpirealname', 'glpifirstname', 'glpifriendlyname', 'glpilanguage', 'glpilist_limit',
+  'glpidefault_entity', 'glpiactive_entity', 'glpiactive_entity_name', 'glpiactive_entity_shortname',
+  'glpiactive_entity_recursive', 'glpiactiveentities', 'glpishowallentities', 'glpigroups', 'glpiprofiles',
+  'glpiactiveprofile', 'glpi_currenttime',
+];
+
 const getSessionInfo = defineTool({
   name: 'glpi_get_session_info',
   title: 'Get session info',
@@ -139,10 +151,11 @@ const getSessionInfo = defineTool({
       client.getFullSession().catch(() => undefined),
       client.glpiVersion().catch(() => undefined),
     ]);
-    if (a.verbose) {
-      return text(stripLinks({ glpi_version: glpiVersion, active_profile: active, available_profiles: profiles, entities, session: full }));
-    }
     const session = ((full as Record<string, unknown> | undefined)?.session ?? {}) as Record<string, unknown>;
+    if (a.verbose) {
+      const safe = Object.fromEntries(SESSION_KEYS.filter((k) => session[k] !== undefined).map((k) => [k, session[k]]));
+      return text(stripLinks({ glpi_version: glpiVersion, active_profile: active, available_profiles: profiles, entities, session: safe }));
+    }
     const activeProfile = (active as Record<string, unknown> | undefined)?.active_profile ?? active;
     const profileList = ((profiles as unknown as Record<string, unknown>)?.myprofiles ?? profiles) as unknown[];
     const entityList = ((entities as unknown as Record<string, unknown>)?.myentities ?? entities) as unknown[];

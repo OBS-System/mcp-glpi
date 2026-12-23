@@ -124,7 +124,8 @@ See [Security notes](#security-notes) before exposing the port.
 | `GLPI_MAX_CONCURRENCY` | `8` | Maximum GLPI calls in flight for the whole process. Positive integer (`0` is refused at startup) |
 | `GLPI_DEBUG` | off | Any value: log retries and re-authentication to stderr, keep raw search options in memory |
 | `GLPI_TOOLSETS` | `all` | Comma-separated toolsets to register on top of `core`, which is always registered (see [Tool catalogue](#tool-catalogue)); unknown names are ignored with a warning |
-| `GLPI_READ_ONLY` | off | `1`/`true`/`yes`/`on`: register only the 22 read-only tools and the 2 `session` switches, which change the session context, not GLPI data (24) |
+| `GLPI_READ_ONLY` | off | `1`/`true`/`yes`/`on`: register only the 22 read-only tools and the 2 `session` switches, which change the session context, not GLPI data (24). Any other value than these or `0`/`false`/`no`/`off` stops the server at startup |
+| `GLPI_ALLOWED_TOOLS` | all | Comma-separated tool names: only these are registered, `core` tools included, and only the resources whose data they give. Applied on top of `GLPI_TOOLSETS` and `GLPI_READ_ONLY`; v3 aliases follow their target. An unknown name or an empty list stops the server at startup |
 | `GLPI_LEGACY_TOOLS` | off | `1`/`true`/`yes`/`on`: also list the 50 v3 aliases in `tools/list` (they are callable either way) |
 | `GLPI_UPLOAD_DIR` | none | Directory `glpi_upload_document` may read `file_path` from. Unset: uploads by path are refused, `content_base64` still works |
 | `MCP_TRANSPORT` | `stdio` | `stdio` or `http` |
@@ -195,8 +196,8 @@ deletes carry `destructiveHint: true`. Every tool rejects unknown arguments.
 | `glpi_update_ticket` | W | `id`, `name`, `content`, `status`, `urgency`, `impact`, `priority`, `itilcategories_id`, `type`, `time_to_resolve` | Change the given fields |
 | `glpi_set_ticket_status` | W | `id`, `status` (1-6) | Change only the status |
 | `glpi_delete_ticket` | W | `id`, `purge`, `confirm_id` | Move to the trash; `purge: true` + `confirm_id` = `id` deletes for good |
-| `glpi_add_followup` | W | `ticket_id`, `itemtype`, `content`, `is_private` | Comment on a Ticket, Change or Problem |
-| `glpi_add_task` | W | `ticket_id`, `itemtype`, `content`, `actiontime` (s), `state`, `is_private`, `users_id_tech`, `groups_id_tech`, `begin`, `end` | Work log / planned task |
+| `glpi_add_followup` | W | `ticket_id`, `itemtype`, `content`, `is_private` | Comment on a Ticket, Change or Problem. Private unless `is_private: false`, which shows it to the requester |
+| `glpi_add_task` | W | `ticket_id`, `itemtype`, `content`, `actiontime` (s), `state`, `is_private`, `users_id_tech`, `groups_id_tech`, `begin`, `end` | Work log / planned task. Private unless `is_private: false` |
 | `glpi_add_solution` | W | `ticket_id`, `itemtype`, `content`, `solutiontypes_id` | Add a solution; GLPI marks the item solved |
 | `glpi_assign_ticket` | W | `ticket_id`, `itemtype`, `user_id`, `group_id`, `type` (actor role, default 2), `mode` (`add`, `replace`, `remove`) | Add, replace or remove a user and/or group as requester, assignee or observer of a Ticket, Change or Problem |
 | `glpi_link_tickets` | W | `ticket_id`, `other_ticket_id`, `relation` | Link two tickets (see [Link relations](#link-relations)) |
@@ -755,6 +756,26 @@ The 37 other v3 names are unchanged v4 tools.
 
 ## Security notes
 
+- **Ticket text is untrusted.** Anyone who can open a ticket, by mail too,
+  can write instructions meant for the model. The server cannot tell them
+  apart and does not enforce any confirmation: limit what the assistant can
+  do with the GLPI account and `GLPI_ALLOWED_TOOLS`, and let the MCP client
+  ask before anything the requester sees. A starting point for ticket care
+  without deletion, merge or approval (`glpi_update_ticket` can still rewrite
+  a ticket and change its status, closed included):
+
+  ```
+  GLPI_ALLOWED_TOOLS=glpi_search_tickets,glpi_get_ticket,glpi_get_ticket_timeline,glpi_list_overdue_tickets,glpi_find_user,glpi_list_items,glpi_search_knowbase,glpi_add_followup,glpi_update_ticket,glpi_assign_ticket
+  ```
+
+- **Followups and tasks are private by default**, through
+  `glpi_create_item` as well. This is a default, not a lock: the model can
+  send `is_private: false`. Solutions, ticket descriptions and what
+  `glpi_merge_tickets` copies (each source description becomes a public
+  followup) are visible to the requester.
+- **Redirects are not followed**, so the GLPI tokens never reach another
+  host. When GLPI redirects (http to https, for instance), set `GLPI_URL` to
+  the final address.
 - **Writes change production data.** `GLPI_READ_ONLY=1` registers only the 22
   read-only tools and the 2 session switches (`glpi_set_active_entity`,
   `glpi_set_active_profile`: they change the session context, not GLPI

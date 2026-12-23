@@ -435,7 +435,8 @@ const deleteTicket = defineTool({
   },
 });
 
-const isPrivate = optBool('Hidden from the requester');
+/** Private unless asked otherwise: a public entry reaches the requester, usually by mail. */
+const isPrivate = optBool('Default true; false shows it to the requester');
 
 const addFollowup = defineTool({
   name: 'glpi_add_followup',
@@ -449,8 +450,9 @@ const addFollowup = defineTool({
     is_private: isPrivate,
   },
   handler: async ({ client }, a) => {
-    const result = await client.addItilFollowup(a.itemtype ?? 'Ticket', a.ticket_id, a.content, a.is_private ?? false);
-    return text({ success: true, followup_id: result.id });
+    const isPrivateEntry = a.is_private ?? true;
+    const result = await client.addItilFollowup(a.itemtype ?? 'Ticket', a.ticket_id, a.content, isPrivateEntry);
+    return text({ success: true, followup_id: result.id, is_private: isPrivateEntry });
   },
 });
 
@@ -472,8 +474,9 @@ const addTask = defineTool({
     end: optStr(`Planned end ${DATE}`),
   },
   handler: async ({ client }, a) => {
+    const isPrivateEntry = a.is_private ?? true;
     const result = await client.addItilTask(a.itemtype ?? 'Ticket', a.ticket_id, a.content, {
-      is_private: a.is_private,
+      is_private: isPrivateEntry,
       actiontime: a.actiontime,
       state: a.state,
       users_id_tech: a.users_id_tech,
@@ -481,7 +484,7 @@ const addTask = defineTool({
       begin: a.begin,
       end: a.end,
     });
-    return text({ success: true, task_id: result.id });
+    return text({ success: true, task_id: result.id, is_private: isPrivateEntry });
   },
 });
 
