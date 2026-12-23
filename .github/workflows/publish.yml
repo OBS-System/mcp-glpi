@@ -25,6 +25,8 @@ permissions:
 
 jobs:
   publish:
+    # The npm package belongs to the original project: forks release a tarball instead.
+    if: github.repository == 'GMS64260/mcp-glpi'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

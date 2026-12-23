@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (OBS-System fork)
+## 4.4.0-obs.1 (OBS-System fork)
 
 Hardening for assistants that take part in ticket care.
 
@@ -9,6 +9,9 @@ Hardening for assistants that take part in ticket care.
 - `GLPI_ALLOWED_TOOLS`: register only the named tools, `core` included, and
   only the resources that give the same data. Unknown names and an empty
   list are configuration errors.
+- Release tarball with its runtime dependencies inside, so `npx <URL>` runs
+  the locked versions and downloads nothing else. `private` keeps the fork
+  off npm, where `mcp-glpi` is the original project.
 
 ### Changed
 
@@ -29,6 +32,8 @@ Hardening for assistants that take part in ticket care.
   reach other endpoints. Every API path is checked before it is sent.
 - `glpi_get_session_info` with `verbose` returns known session keys only,
   not the whole PHP session (session id, CSRF tokens).
+- `hono` and `cross-spawn` updated for published advisories (neither affected
+  code this server runs).
 
 ## 4.4.0 — 2026-12-15
 

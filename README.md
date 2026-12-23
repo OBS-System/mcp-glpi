@@ -13,6 +13,21 @@ tool names of v3 keep working as hidden aliases.
 Version 4.1.0. See [CHANGELOG.md](./CHANGELOG.md) for the release notes and
 [Upgrading from 3.x](#upgrading-from-3x) below.
 
+## Install this fork (OBS-System)
+
+`npx mcp-glpi` installs the original project, without the hardening of this
+fork (`GLPI_ALLOWED_TOOLS`, private followups by default...). Run a release
+tarball of the fork instead; it needs Node.js 20 and no clone:
+
+```json
+"command": "npx",
+"args": ["-y", "https://github.com/OBS-System/mcp-glpi/releases/download/v4.4.0-obs.1/mcp-glpi-4.4.0-obs.1.tgz"]
+```
+
+To build one: `npm ci`, `npm run build`, `npm pack`, then attach the `.tgz` to
+a GitHub release. Never replace the file of a published release: raise the
+version (`package.json` and `SERVER_VERSION`).
+
 ## Install and configure
 
 Requirements: Node.js 20 or later, a GLPI 10, 11 or 12 instance with the REST API
