@@ -29,7 +29,11 @@ const criteriaSchema = z
   .optional()
   .describe('See instructions');
 
-const itemtypeArg = z.string().min(1).describe('GLPI itemtype, case-sensitive');
+/** Free itemtype (plugins included), but a class name only: it becomes part of the API path. */
+const itemtypeArg = z
+  .string()
+  .refine((v) => /^[A-Za-z][A-Za-z0-9_]*$/.test(v), 'must be a GLPI class name (letters, digits, _)')
+  .describe('GLPI itemtype, case-sensitive');
 
 /**
  * glpi_count validates the same criteria but lists them once, on

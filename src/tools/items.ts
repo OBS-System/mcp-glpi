@@ -127,6 +127,9 @@ export const UPDATE_FIELDS: Partial<Record<Itemtype, readonly string[]>> = {
   ITILSolution: ['content', 'solutiontypes_id'],
 };
 
+/** Created private unless `is_private` is given, like glpi_add_followup / glpi_add_task. */
+const PRIVATE_BY_DEFAULT = new Set<Itemtype>(['ITILFollowup', 'TicketTask', 'ChangeTask', 'ProblemTask']);
+
 const PASSWORD_FIELDS = ['password', 'password2'];
 
 /** Fields GLPI needs to create these itemtypes (checked before the call). */
@@ -288,8 +291,9 @@ const createItem = defineTool({
     checkInput(a.itemtype, a.input);
     const missing = (CREATE_REQUIRED[a.itemtype] ?? []).filter((k) => a.input[k] === undefined || a.input[k] === '');
     if (missing.length) throw invalid(`${a.itemtype}: input needs ${missing.join(', ')}`);
-    const result = await client.createItem(a.itemtype, a.input);
-    const out: Record<string, unknown> = { success: true, itemtype: a.itemtype, ...result };
+    const madePrivate = PRIVATE_BY_DEFAULT.has(a.itemtype) && (a.input.is_private ?? '') === '';
+    const result = await client.createItem(a.itemtype, madePrivate ? { ...a.input, is_private: 1 } : a.input);
+    const out: Record<string, unknown> = { success: true, itemtype: a.itemtype, ...result, ...(madePrivate ? { is_private: true } : {}) };
     if (result?.id && a.input.entities_id === undefined && reportsEntity(a.itemtype)) {
       try {
         const created = await client.getItem<Record<string, unknown>>(a.itemtype, result.id);

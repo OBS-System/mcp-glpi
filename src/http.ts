@@ -197,6 +197,36 @@ export function glpiErrorCode(body: string): string | undefined {
   }
 }
 
+/**
+ * API paths are `Itemtype`, `Itemtype/12/SubItemtype` or `endpoint/Itemtype`.
+ * Anything else ("..", "%2e%2e", "?", "\\") could make the URL parser leave
+ * the intended endpoint, or apirest.php itself, with our tokens attached.
+ */
+const SAFE_PATH = /^[A-Za-z0-9_]+(?:\/[A-Za-z0-9_]+)*$/;
+
+function assertSafePath(path: string): void {
+  if (!SAFE_PATH.test(path)) throw new Error(`Invalid GLPI API path: ${JSON.stringify(path)}`);
+}
+
+/**
+ * Redirects are never followed: fetch would send Session-Token and App-Token
+ * to the new host, and turn a POST into a GET.
+ */
+function assertNotRedirect(response: Response, url: string): void {
+  if (response.status < 300 || response.status >= 400) return;
+  let target = 'an unknown address';
+  try {
+    const to = new URL(response.headers.get('location') ?? '', url);
+    target = to.origin + to.pathname;
+  } catch {
+    // unreadable Location: the status is enough
+  }
+  throw new Error(
+    `GLPI answered with a redirect (HTTP ${response.status}) to ${target}. Redirects are not followed, ` +
+      'to keep the GLPI tokens on the configured host: set GLPI_URL to the final address.'
+  );
+}
+
 function parseJson<T>(text: string): T {
   if (!text) return undefined as unknown as T;
   try {
@@ -275,6 +305,7 @@ export class GlpiHttp {
 
     const url = `${this.config.url}/apirest.php/initSession`;
     const { response, body } = await this.fetchWithTimeout(url, { method: 'GET', headers });
+    assertNotRedirect(response, url);
 
     if (!response.ok) {
       throw this.buildError(response, body, 'GET', url);
@@ -345,7 +376,7 @@ export class GlpiHttp {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const response = await fetch(url, { ...init, signal: controller.signal });
+      const response = await fetch(url, { ...init, redirect: 'manual', signal: controller.signal });
       const body = await response.text();
       return { response, body };
     } catch (err) {
@@ -368,6 +399,7 @@ export class GlpiHttp {
     options: RequestOptions = {}
   ): Promise<RequestResult<T>> {
     const method = options.method ?? 'GET';
+    assertSafePath(path);
 
     if (!options.noSession) await this.ensureSession();
 
@@ -414,6 +446,7 @@ export class GlpiHttp {
         throw err;
       }
       const { response, body } = fetched;
+      assertNotRedirect(response, fullUrl);
 
       if (response.ok) {
         return { data: parseJson<T>(body), headers: response.headers, status: response.status };

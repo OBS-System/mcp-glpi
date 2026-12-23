@@ -1,5 +1,40 @@
 # Changelog
 
+## 4.4.0-obs.1 (OBS-System fork)
+
+Hardening for assistants that take part in ticket care.
+
+### Added
+
+- `GLPI_ALLOWED_TOOLS`: register only the named tools, `core` included, and
+  only the resources that give the same data. Unknown names and an empty
+  list are configuration errors.
+- Release tarball with its runtime dependencies inside, so `npx <URL>` runs
+  the locked versions and downloads nothing else. `private` keeps the fork
+  off npm, where `mcp-glpi` is the original project.
+
+### Changed
+
+- **Followups and tasks are private unless `is_private: false`** in
+  `glpi_add_followup`, `glpi_add_task` and `glpi_create_item`; the result
+  says which. GLPI's default, public, usually mails the requester.
+- **GLPI redirects are refused** instead of followed: `GLPI_URL` must be the
+  final address.
+- `GLPI_READ_ONLY` with an unknown value stops the server at startup; it
+  used to allow writes.
+
+### Security
+
+- A redirect to another host no longer receives `Session-Token` and
+  `App-Token`.
+- `itemtype` of `glpi_search_v2`, `glpi_count` and
+  `glpi_list_search_options` must be a class name: `../killSession` used to
+  reach other endpoints. Every API path is checked before it is sent.
+- `glpi_get_session_info` with `verbose` returns known session keys only,
+  not the whole PHP session (session id, CSRF tokens).
+- `hono` and `cross-spawn` updated for published advisories (neither affected
+  code this server runs).
+
 ## 4.4.0 — 2026-12-15
 
 GLPI 12 (issue #24). The legacy REST API is still there, so most of the

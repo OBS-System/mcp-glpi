@@ -668,8 +668,8 @@ test('glpi_add_followup with itemtype Problem posts an ITILFollowup on the probl
     name: 'glpi_add_followup',
     arguments: { ticket_id: 4, itemtype: 'Problem', content: 'x' },
   });
-  assert.deepEqual(resultJson(res), { success: true, followup_id: 77 });
-  assert.deepEqual(calls[0].body, { input: { itemtype: 'Problem', items_id: 4, content: 'x', is_private: 0 } });
+  assert.deepEqual(resultJson(res), { success: true, followup_id: 77, is_private: true });
+  assert.deepEqual(calls[0].body, { input: { itemtype: 'Problem', items_id: 4, content: 'x', is_private: 1 } });
   await close();
 });
 

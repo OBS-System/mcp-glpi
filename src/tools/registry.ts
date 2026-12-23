@@ -24,6 +24,7 @@ import type { CallToolResult, ListToolsResult } from '@modelcontextprotocol/sdk/
 import { z, type ZodRawShape } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
 import type { GlpiClient } from '../glpi-client.js';
+import { ConfigError } from '../config.js';
 import { ArgumentError, toolError } from '../errors.js';
 
 export const TOOLSETS = ['core', 'tickets', 'itil', 'assets', 'users', 'kb', 'stats', 'session', 'admin'] as const;
@@ -40,6 +41,11 @@ export interface RegistryOptions {
   toolsets?: ReadonlySet<Toolset>;
   /** Only read-only tools (and the session switches) are registered. */
   readOnly?: boolean;
+  /**
+   * Only these tools are registered, `core` included, on top of the two
+   * filters above (default: no restriction). v3 aliases follow their target.
+   */
+  allowedTools?: ReadonlySet<string>;
   /** List the hidden v3 aliases too. */
   legacyTools?: boolean;
 }
@@ -125,6 +131,25 @@ export function allowedReadOnly(def: ToolDef): boolean {
 
 const truthy = (v: string | undefined) => !!v && /^(1|true|yes|on)$/i.test(v.trim());
 
+/**
+ * GLPI_READ_ONLY. An unknown value is an error: read as "off", a typo in a
+ * safety switch would silently allow writes.
+ */
+function parseReadOnly(raw: string | undefined): boolean {
+  const value = raw?.trim() ?? '';
+  if (truthy(value)) return true;
+  if (value === '' || /^(0|false|no|off)$/i.test(value)) return false;
+  throw new ConfigError(`GLPI_READ_ONLY must be 1/true/yes/on or 0/false/no/off, got "${raw}"`);
+}
+
+/** GLPI_ALLOWED_TOOLS. Set but empty is an error, not "everything allowed". */
+function parseAllowedTools(raw: string | undefined): Set<string> | undefined {
+  if (raw === undefined) return undefined;
+  const names = raw.split(',').map((p) => p.trim()).filter(Boolean);
+  if (names.length === 0) throw new ConfigError('GLPI_ALLOWED_TOOLS is set but names no tool; unset it to lift the restriction');
+  return new Set(names);
+}
+
 export function parseRegistryOptions(
   env: NodeJS.ProcessEnv = process.env,
   warn: (message: string) => void = (m) => console.error(m)
@@ -138,7 +163,12 @@ export function parseRegistryOptions(
       else warn(`Warning: GLPI_TOOLSETS: unknown toolset "${part}" ignored (known: ${TOOLSETS.join(', ')})`);
     }
   }
-  return { toolsets, readOnly: truthy(env.GLPI_READ_ONLY), legacyTools: truthy(env.GLPI_LEGACY_TOOLS) };
+  return {
+    toolsets,
+    readOnly: parseReadOnly(env.GLPI_READ_ONLY),
+    allowedTools: parseAllowedTools(env.GLPI_ALLOWED_TOOLS),
+    legacyTools: truthy(env.GLPI_LEGACY_TOOLS),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -160,6 +190,8 @@ export function selectTools(defs: readonly ToolDef[], aliases: readonly AliasDef
       disabled.set(def.name, `toolset "${def.toolset}" is not enabled (GLPI_TOOLSETS)`);
     } else if (options.readOnly && !allowedReadOnly(def)) {
       disabled.set(def.name, 'the server runs read-only (GLPI_READ_ONLY=1)');
+    } else if (options.allowedTools && !options.allowedTools.has(def.name)) {
+      disabled.set(def.name, 'it is not in the list of allowed tools (GLPI_ALLOWED_TOOLS)');
     } else {
       tools.push(def);
     }

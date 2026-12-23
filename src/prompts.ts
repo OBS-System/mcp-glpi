@@ -94,7 +94,7 @@ export const PROMPTS: readonly PromptDef[] = [
           'End with the exact tool calls to apply the triage, for example:',
           `  glpi_update_ticket {"id": ${id}, "type": <1|2>, "itilcategories_id": <id>, "urgency": <1-5>, "impact": <1-5>}`,
           `  glpi_assign_ticket {"ticket_id": ${id}, "group_id": <id>, "user_id": <id>, "type": 2}`,
-          `  glpi_add_followup {"ticket_id": ${id}, "content": "<first response>"}`,
+          `  glpi_add_followup {"ticket_id": ${id}, "content": "<first response>", "is_private": false}  (false: the requester sees it)`,
           CONFIRM,
         ].join('\n')
       ),
@@ -172,7 +172,7 @@ export const PROMPTS: readonly PromptDef[] = [
           '',
           'Propose (do not execute):',
           `  glpi_add_solution {"ticket_id": ${id}, "content": "<solution text>"}`,
-          'Adding a solution marks the ticket Solved (5). If information is missing, propose a glpi_add_followup asking the requester instead.',
+          'Adding a solution marks the ticket Solved (5). If information is missing, propose a glpi_add_followup with "is_private": false asking the requester instead.',
           CONFIRM,
         ].join('\n')
       ),

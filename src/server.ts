@@ -4,6 +4,7 @@
  */
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { ConfigError } from './config.js';
 import type { GlpiClient } from './glpi-client.js';
 import { registerPrompts, skippedPromptsNote } from './prompts.js';
 import { registerResources } from './resources.js';
@@ -18,10 +19,9 @@ import { TICKET_TOOLS } from './tools/tickets.js';
 import { USER_TOOLS } from './tools/users.js';
 
 /** Keep in sync with package.json (a test checks it). */
-export const SERVER_VERSION = '4.4.0';
+export const SERVER_VERSION = '4.4.0-obs.1';
 
 export type ServerOptions = RegistryOptions;
-export const parseServerOptions = parseRegistryOptions;
 
 export const ALL_TOOLS: readonly ToolDef[] = [
   ...TICKET_TOOLS,
@@ -33,6 +33,19 @@ export const ALL_TOOLS: readonly ToolDef[] = [
   ...STATS_TOOLS,
 ];
 export const ALL_ALIASES: readonly AliasDef[] = ALIASES;
+
+/** Options from the environment; a GLPI_ALLOWED_TOOLS name that is not a tool is an error. */
+export function parseServerOptions(...args: Parameters<typeof parseRegistryOptions>): ServerOptions {
+  const options = parseRegistryOptions(...args);
+  for (const name of options.allowedTools ?? []) {
+    if (ALL_TOOLS.some((t) => t.name === name)) continue;
+    const alias = ALL_ALIASES.find((a) => a.name === name);
+    throw new ConfigError(
+      `GLPI_ALLOWED_TOOLS: ` + (alias ? `"${name}" is a v3 name, allow ${alias.target} instead` : `unknown tool "${name}"`)
+    );
+  }
+  return options;
+}
 
 /**
  * Sent once per session. Holds the reference text that parameter
